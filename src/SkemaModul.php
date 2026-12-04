@@ -32,13 +32,17 @@ interface SkemaModul
     /**
      * Tabel modul, berurutan: tabel yang dirujuk foreign key ditulis lebih dulu. Tabel yang sudah ada tidak diubah.
      *
+     * Untuk mendukung PostgreSQL tanpa menulis ulang strukturnya, tulis CREATE TABLE gaya MySQL/MariaDB lalu lewatkan
+     * $k->tabelSql($sql) (DdlPostgres): hasilnya boleh berisi beberapa perintah dipisah ";\n", dijalankan berurutan.
+     *
      * @return array<string, string> nama tabel => perintah CREATE TABLE
      */
     public function tabel(KonteksSkema $k): array;
 
     /**
      * Kolom yang datang di versi sesudah tabelnya pertama kali dibuat. Kolom baru harus boleh kosong (NULL) atau punya
-     * nilai bawaan, karena ditambahkan ke tabel yang sudah berisi data.
+     * nilai bawaan, karena ditambahkan ke tabel yang sudah berisi data. Definisi gaya MySQL disesuaikan lewat
+     * $k->kolomSql($definisi).
      *
      * @return array<string, array<string, string>> nama tabel => [nama kolom => definisi kolom]
      */
