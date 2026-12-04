@@ -149,7 +149,10 @@ final class Pemasang
 
     private function jalankanSql(Perubahan $p): ?string
     {
-        $this->k->jalankan($p->sql);
+        // Satu perubahan boleh berisi beberapa perintah dipisah ";\n" (mis. CREATE TABLE lalu CREATE INDEX di PostgreSQL).
+        foreach (DdlPostgres::pecah($p->sql) as $sql) {
+            $this->k->jalankan($sql);
+        }
 
         return null;
     }
