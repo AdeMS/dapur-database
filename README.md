@@ -15,8 +15,8 @@ pernah dihapus.
 ## Kebutuhan
 
 - Dapur AdeMS 2.10 atau lebih baru (untuk perintah `php dapur pasang`)
-- Koneksi database yang sudah diatur di `config/autoload/database.local.php`: MariaDB/MySQL atau SQLite
-  (PostgreSQL menyusul)
+- Koneksi database yang sudah diatur di `config/autoload/database.local.php`: MariaDB/MySQL, PostgreSQL,
+  atau SQLite (PostgreSQL sejak 1.1)
 
 Paket ini biasanya ikut terpasang otomatis sebagai kebutuhan modul lain. Untuk memasangnya sendiri, tulis di
 `composer.local.json`, lalu jalankan `composer update`:
