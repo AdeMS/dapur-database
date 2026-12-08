@@ -1,7 +1,7 @@
 # Database Dapur AdeMS
 
 Paket untuk [Dapur AdeMS](https://github.com/AdeMS/dapur) yang memasang dan memperbarui tabel database **semua
-modul** dengan satu perintah:
+modul** dengan satu perintah (dan, sejak 1.2, memeriksa server dengan `php dapur periksa`):
 
 ```bash
 php dapur pasang
@@ -229,6 +229,69 @@ self::assertSame([], $p->rencana());   // sesudah dipasang, tidak ada perubahan 
 `Pemasang::perluDiperbarui()` menjawab apakah masih ada perubahan yang belum dijalankan, misalnya untuk
 menampilkan peringatan di dashboard.
 
+## Memeriksa server: php dapur periksa
+
+Sejak 1.2 paket ini juga menyediakan `php dapur periksa` (butuh Dapur 2.15): memeriksa apa yang dibutuhkan agar Dapur
+dan modulnya berjalan. Perintah ini **hanya membaca**; ia menampilkan masalah beserta perintah perbaikannya.
+
+```bash
+php dapur periksa                      # inti
+php dapur periksa --website=contoh.com # satu website (dengan adems/dapur-multiwebsite)
+php dapur periksa --semua              # inti dan semua website terdaftar
+php dapur periksa --gagal              # hanya tampilkan peringatan dan yang gagal
+```
+
+Kode keluar: `0` semua baik, `1` ada peringatan, `2` ada yang gagal. Jalankan sebelum menghapus cache konfigurasi di
+server: **satu berkas pengaturan yang tidak terbaca web server membuat semua halaman gagal** begitu cache dibuat ulang.
+
+Yang diperiksa bawaan:
+
+| Bagian | Isi |
+|---|---|
+| Berkas pengaturan | Semua `*.php` di `config/`, `config/autoload/`, dan folder config website bisa **dibaca** grup web server. Berkas berisi kata sandi atau kunci tidak boleh dibaca semua orang (sebaiknya grup web server, `640`). |
+| Folder data | `data/cache/` dan `data/log/` (inti atau website) bisa **ditulis** grup web server. `data/log/` boleh belum ada bila foldernya bisa dibuat web server. |
+| PHP | Versi PHP dan ekstensi yang diminta `composer.json` semua paket terpasang (`ext-...`), ditambah driver database dari pengaturan `db`. Yang diperiksa PHP baris perintah; PHP web server bisa memakai `php.ini` lain. |
+| Konfigurasi dan database | Konfigurasi bisa dimuat, database bisa disambungkan, dan tidak ada perubahan `php dapur pasang` yang tertunda. |
+
+**Grup web server** diambil dari pengaturan lebih dulu, lalu dari grup pemilik folder `data/cache/` inti:
+
+```php
+// config/autoload/server.global.php
+return ['server' => ['grup_web' => 'www-data']];   // nama atau nomor grup
+```
+
+Izin dinilai dari grup dan bit izin berkas, tanpa benar-benar menjadi user web server. Perintah perbaikan yang
+disarankan hanya mengubah berkas atau folder itu sendiri, bukan isinya (misalnya berkas session buatan web server).
+
+### Pemeriksaan untuk modul Anda
+
+Modul bisa menambahkan pemeriksaannya sendiri (folder unggahan, pengaturan wajib, jadwal tugas, ...):
+
+```php
+use AdeMS\Dapur\Database\Periksa\{Hasil, KonteksPeriksa, Pemeriksaan, IzinBerkas};
+
+final class PemeriksaanToko implements Pemeriksaan
+{
+    public function periksa(KonteksPeriksa $k): iterable
+    {
+        $folder = $k->folderData . '/upload';
+        yield $k->grupWeb !== null && is_dir($folder) && IzinBerkas::folderDitulisGrup($folder, $k->grupWeb)
+            ? Hasil::ok('Toko', 'folder unggahan bisa ditulis')
+            : Hasil::gagal('Toko', 'folder unggahan tidak bisa ditulis web server.', "chgrp {$k->namaGrupWeb} {$k->pendek($folder)} && chmod 2770 {$k->pendek($folder)}");
+    }
+}
+```
+
+Daftarkan di ConfigProvider modul:
+
+```php
+'dapur' => ['periksa' => [PemeriksaanToko::class]],
+```
+
+Kelas diambil dari container bila terdaftar, selain itu dibuat tanpa argumen. `$k->config` berisi konfigurasi
+gabungan, `$k->container` container aplikasi (null bila konfigurasi gagal dimuat). Pemeriksaan tidak boleh mengubah
+apa pun.
+
 ## Kelas
 
 | Kelas | Kegunaan |
@@ -239,6 +302,12 @@ menampilkan peringatan di dashboard.
 | `Perubahan` | Satu perubahan dalam rencana: tabel, kolom, indeks, atau langkah |
 | `Perintah` | Perintah baris `pasang` (dipanggil `php dapur pasang`) |
 | `PabrikPemasang` | Menyusun `Pemasang` dari container aplikasi |
+| `Periksa\Pemeriksaan` | Interface pemeriksaan `php dapur periksa` (juga untuk modul) |
+| `Periksa\Hasil` | Satu hasil: ok, peringatan, atau gagal, dengan saran perbaikan |
+| `Periksa\KonteksPeriksa` | Folder inti/website, grup web server, konfigurasi, dan container |
+| `Periksa\IzinBerkas` | Menilai izin baca/tulis grup web server dari grup dan bit izin |
+| `Periksa\PemeriksaanBerkas`, `PemeriksaanPhp`, `PemeriksaanDatabase` | Pemeriksaan bawaan |
+| `Periksa\Pemeriksa`, `PerintahPeriksa`, `PabrikPeriksa` | Menjalankan pemeriksaan dan menampilkan hasilnya |
 
 ## Uji
 
