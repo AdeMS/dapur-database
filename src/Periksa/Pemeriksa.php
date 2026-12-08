@@ -39,7 +39,15 @@ final class Pemeriksa
     {
         $daftar = $k->config['dapur']['periksa'] ?? [];
         $modul  = [];
-        foreach (is_array($daftar) ? $daftar : [] as $kelas) {
+        // Satu kelas cukup sekali: konfigurasi modul yang ikut dimuat modul lain (mis. aset lewat dashboard dan lewat
+        // modul.local.php inti) bisa mendaftarkan kelas yang sama dua kali.
+        $unik = [];
+        foreach (is_array($daftar) ? $daftar : [] as $x) {
+            if (! is_string($x) || ! in_array($x, $unik, true)) {
+                $unik[] = $x;
+            }
+        }
+        foreach ($unik as $kelas) {
             try {
                 if (! is_string($kelas) || ! class_exists($kelas)) {
                     throw new \RuntimeException('kelas tidak ditemukan');
