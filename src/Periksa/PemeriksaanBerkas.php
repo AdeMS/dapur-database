@@ -80,38 +80,12 @@ final class PemeriksaanBerkas implements Pemeriksaan
         }
     }
 
-    /** @return iterable<Hasil> */
+    /** data/cache wajib ditulis web server; data/log boleh belum ada selama data/ bisa ditulis (dibuat saat error pertama). */
     private function data(KonteksPeriksa $k, int $gid): iterable
     {
-        $grup = $k->namaGrupWeb;
         $data = rtrim($k->folderData, '/');
-        foreach ([$data . '/cache' => true, $data . '/log' => false] as $folder => $wajib) {
-            $nama = $k->pendek($folder);
-            if (! is_dir($folder)) {
-                $induk = dirname($folder);
-                if (! $wajib && is_dir($induk) && IzinBerkas::folderDitulisGrup($induk, $gid)) {
-                    yield Hasil::ok(self::BAGIAN_DATA, "{$nama}/ belum ada; dibuat web server saat dibutuhkan.");
-                    continue;
-                }
-                yield ($wajib ? Hasil::gagal(...) : Hasil::peringatan(...))(
-                    self::BAGIAN_DATA,
-                    "{$nama}/ belum ada dan tidak bisa dibuat web server.",
-                    "mkdir -p {$nama} && chgrp {$grup} {$nama} && chmod 2770 {$nama}",
-                );
-                continue;
-            }
-            $info = sprintf('grup %s, izin %s', IzinBerkas::namaGrup((int) filegroup($folder)), IzinBerkas::teks($folder));
-            if (! IzinBerkas::folderDitulisGrup($folder, $gid)) {
-                yield ($wajib ? Hasil::gagal(...) : Hasil::peringatan(...))(
-                    self::BAGIAN_DATA,
-                    "{$nama}/ tidak bisa ditulis web server ({$info}).",
-                    // Hanya folder itu sendiri: isi buatan web server (mis. session 600) tidak boleh diubah.
-                    "chgrp {$grup} {$nama} && chmod 2770 {$nama}",
-                );
-                continue;
-            }
-            yield Hasil::ok(self::BAGIAN_DATA, "{$nama}/ ({$info})");
-        }
+        yield FolderData::periksa($k, self::BAGIAN_DATA, $data . '/cache', true);
+        yield FolderData::periksa($k, self::BAGIAN_DATA, $data . '/log', false);
     }
 
     private function berisiRahasia(string $path): bool
