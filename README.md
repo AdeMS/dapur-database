@@ -268,19 +268,25 @@ disarankan hanya mengubah berkas atau folder itu sendiri, bukan isinya (misalnya
 Modul bisa menambahkan pemeriksaannya sendiri (folder unggahan, pengaturan wajib, jadwal tugas, ...):
 
 ```php
-use AdeMS\Dapur\Database\Periksa\{Hasil, KonteksPeriksa, Pemeriksaan, IzinBerkas};
+use AdeMS\Dapur\Database\Periksa\{FolderData, Hasil, KonteksPeriksa, Pemeriksaan};
 
 final class PemeriksaanToko implements Pemeriksaan
 {
     public function periksa(KonteksPeriksa $k): iterable
     {
-        $folder = $k->folderData . '/upload';
-        yield $k->grupWeb !== null && is_dir($folder) && IzinBerkas::folderDitulisGrup($folder, $k->grupWeb)
-            ? Hasil::ok('Toko', 'folder unggahan bisa ditulis')
-            : Hasil::gagal('Toko', 'folder unggahan tidak bisa ditulis web server.', "chgrp {$k->namaGrupWeb} {$k->pendek($folder)} && chmod 2770 {$k->pendek($folder)}");
+        // Folder yang ditulis web server: belum ada / tidak bisa ditulis dilaporkan dengan saran chgrp + chmod.
+        yield FolderData::periksa($k, 'Toko', $k->folderData . '/upload', wajib: false, guna: 'foto produk');
+
+        if (($k->config['toko']['nama'] ?? '') === '') {
+            yield Hasil::peringatan('Toko', 'Nama toko belum diatur.', "'toko' => ['nama' => ...] di config/autoload/toko.local.php");
+        }
     }
 }
 ```
+
+`FolderData::periksa()` (sejak 1.3) memakai aturan yang sama dengan pemeriksaan bawaan untuk `data/cache`: folder
+wajib yang belum ada atau tidak bisa ditulis = gagal; folder pilihan boleh belum ada selama induknya bisa ditulis web
+server. Saran perbaikannya hanya mengubah folder itu sendiri, tidak pernah isinya.
 
 Daftarkan di ConfigProvider modul:
 
@@ -288,7 +294,8 @@ Daftarkan di ConfigProvider modul:
 'dapur' => ['periksa' => [PemeriksaanToko::class]],
 ```
 
-Kelas diambil dari container bila terdaftar, selain itu dibuat tanpa argumen. `$k->config` berisi konfigurasi
+Kelas diambil dari container bila terdaftar, selain itu dibuat tanpa argumen. Kelas yang terdaftar lebih dari sekali
+(mis. konfigurasi modul yang ikut dimuat modul lain) hanya dijalankan sekali. `$k->config` berisi konfigurasi
 gabungan, `$k->container` container aplikasi (null bila konfigurasi gagal dimuat). Pemeriksaan tidak boleh mengubah
 apa pun.
 
@@ -306,6 +313,7 @@ apa pun.
 | `Periksa\Hasil` | Satu hasil: ok, peringatan, atau gagal, dengan saran perbaikan |
 | `Periksa\KonteksPeriksa` | Folder inti/website, grup web server, konfigurasi, dan container |
 | `Periksa\IzinBerkas` | Menilai izin baca/tulis grup web server dari grup dan bit izin |
+| `Periksa\FolderData` | Memeriksa folder yang ditulis web server, dengan pesan dan saran yang seragam |
 | `Periksa\PemeriksaanBerkas`, `PemeriksaanPhp`, `PemeriksaanDatabase` | Pemeriksaan bawaan |
 | `Periksa\Pemeriksa`, `PerintahPeriksa`, `PabrikPeriksa` | Menjalankan pemeriksaan dan menampilkan hasilnya |
 
