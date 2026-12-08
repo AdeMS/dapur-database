@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace AdeMS\Dapur\Database\Test;
 
+use AdeMS\Dapur\Database\Periksa\FolderData;
 use AdeMS\Dapur\Database\Periksa\Hasil;
 use AdeMS\Dapur\Database\Periksa\IzinBerkas;
 use AdeMS\Dapur\Database\Periksa\KonteksPeriksa;
@@ -141,5 +142,38 @@ final class PeriksaTest extends TestCase
         ob_start();
         self::assertSame(PerintahPeriksa::KELUAR_PERINGATAN, (new PerintahPeriksa(new Pemeriksa([])))->jalankan($baik, ['--gagal']));
         ob_end_clean();
+
+        // Kelas yang terdaftar dua kali (mis. modul yang ikut dimuat modul lain) hanya diperiksa sekali.
+        $ganda = new KonteksPeriksa($this->inti, null, [], $this->inti . '/data', $this->gid, 'uji', 'uji', ['dapur' => ['periksa' => [$modul::class, $modul::class]]]);
+        ob_start();
+        (new PerintahPeriksa(new Pemeriksa([])))->jalankan($ganda);
+        self::assertStringContainsString('Hasil: 0 baik, 1 peringatan, 0 gagal.', (string) ob_get_clean());
+    }
+
+    public function testFolderData(): void
+    {
+        $k = new KonteksPeriksa($this->inti, null, [], $this->inti . '/data', $this->gid, 'uji', 'uji');
+        chmod($this->inti . '/data', 02770);
+        chmod($this->inti . '/data/cache', 02770);
+
+        $ok = FolderData::periksa($k, 'Contoh', $this->inti . '/data/cache', true, 'cache');
+        self::assertSame(Hasil::OK, $ok->status);
+        self::assertStringStartsWith('data/cache/ (cache) (grup ', $ok->uraian);
+
+        // Belum ada: boleh selama induknya bisa ditulis (pilihan), gagal bila wajib.
+        self::assertSame(Hasil::OK, FolderData::periksa($k, 'Contoh', $this->inti . '/data/berkas', false)->status);
+        $wajib = FolderData::periksa($k, 'Contoh', $this->inti . '/data/berkas', true);
+        self::assertSame(Hasil::GAGAL, $wajib->status);
+        self::assertSame('mkdir -p data/berkas && chgrp uji data/berkas && chmod 2770 data/berkas', $wajib->saran);
+
+        // Tidak bisa ditulis grup: saran hanya untuk folder itu sendiri.
+        mkdir($this->inti . '/data/asset', 0750);
+        $baca = FolderData::periksa($k, 'Contoh', $this->inti . '/data/asset', false);
+        self::assertSame(Hasil::PERINGATAN, $baca->status);
+        self::assertSame('chgrp uji data/asset && chmod 2770 data/asset', $baca->saran);
+
+        // Grup web server tidak dikenal: izin tidak dinilai.
+        $tanpaGrup = new KonteksPeriksa($this->inti, null, [], $this->inti . '/data', null, 'www', 'tidak dikenal');
+        self::assertSame(Hasil::OK, FolderData::periksa($tanpaGrup, 'Contoh', $this->inti . '/data/asset')->status);
     }
 }
